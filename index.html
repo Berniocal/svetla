@@ -133,9 +133,10 @@ body.game-lock{
   muted
   loop
   preload="auto"
-  style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;">
+  aria-hidden="true"
+  style="position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;">
   <source
-    src="data:video/mp4;base64,AAAAHGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAACBtZGF0AAAAAA=="
+    src="data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMybW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAl10cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAHVbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABgG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUBzdGJsAAAAuHN0c2QAAAAAAAAAAQAAAKhhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDEgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALmF2Y0MBQsAK/+EAFmdCwArZnsBEAAADAAQAAAMAIDxImaABAAVoyWDxMgAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAABVQAAAAAAAAABhzdHRzAAAAAAAAAAEAAAAEAAAQAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAAEAAAAAQAAACRzdHN6AAAAAAAAAAAAAAAEAAACiQAAAAsAAAALAAAACwAAABRzdGNvAAAAAAAAAAEAAANiAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS43LjEwMwAAAAhmcmVlAAACsm1kYXQAAAJyBgX//27cRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MCByZWY9NSBkZWJsb2NrPTE6LTM6LTMgYW5hbHlzZT0weDE6MHgxMTEgbWU9aGV4IHN1Ym1lPTggcHN5PTEgcHN5X3JkPTIuMDA6MC43MCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTIgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTQgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTQgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD01MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjIwAIAAAAAPZYiEBXOf//8PRQABQt+AAAAAB0GaOArnOoAAAAAHQZpUApnOoAAAAAdBmnYCec6g"
     type="video/mp4">
 </video>
   <div class="wrap" id="appWrap">
@@ -306,40 +307,54 @@ body.game-lock{
         .replaceAll("'","&#39;");
     }
 
-// ================= KEEP AWAKE =================
+// Keep the screen awake for the room, not just for a round.
 const keepAwakeVideo = document.getElementById("keepAwakeVideo");
 let wakeLock = null;
+let keepAwakeActive = false;
+let wakeRequestPending = false;
+let wakeSession = 0;
 
 async function keepAwakeStart(){
-  try {
-    if ("wakeLock" in navigator && !wakeLock) {
-      wakeLock = await navigator.wakeLock.request("screen");
-      wakeLock.addEventListener("release",()=>wakeLock=null);
-    }
-  } catch {}
-
-  try {
-    await keepAwakeVideo.play();
-  } catch {}
-}
-
-async function keepAwakeStop(){
-  try {
-    if (wakeLock) await wakeLock.release();
-  } catch {}
-  wakeLock = null;
-
-  try {
-    keepAwakeVideo.pause();
-    keepAwakeVideo.currentTime = 0;
-  } catch {}
-}
-
-document.addEventListener("visibilitychange", ()=>{
-  if (document.visibilityState === "visible") {
-    keepAwakeStart();
+  if (!keepAwakeActive || document.visibilityState !== "visible") return;
+  // Call play directly from the join gesture, before Firebase or wake-lock awaits.
+  // Some browsers do not support Wake Lock or reject it; keep the silent video as fallback.
+  if (keepAwakeVideo.paused) {
+    try { keepAwakeVideo.play().catch(()=>{}); } catch {}
   }
+  if (!("wakeLock" in navigator) || wakeLock || wakeRequestPending) return;
+
+  const session = wakeSession;
+  wakeRequestPending = true;
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    if (!keepAwakeActive || session !== wakeSession || document.visibilityState !== "visible") {
+      await lock.release();
+      return;
+    }
+    wakeLock = lock;
+    lock.addEventListener("release", () => {
+      if (wakeLock === lock) wakeLock = null;
+    });
+  } catch {} finally {
+    wakeRequestPending = false;
+    if (keepAwakeActive && session !== wakeSession) keepAwakeStart();
+  }
+}
+
+function keepAwakeStop(){
+  keepAwakeActive = false;
+  wakeSession++;
+  const lock = wakeLock;
+  wakeLock = null;
+  if (lock) lock.release().catch(()=>{});
+  keepAwakeVideo.pause();
+}
+
+document.addEventListener("visibilitychange", () => {
+  // Světla již při skrytí stránky místnost opouštějí.
+  if (document.visibilityState === "hidden") keepAwakeStop();
 });
+window.addEventListener("pagehide", keepAwakeStop);
 // ==============================================
     function shuffle(arr){
       const a = arr.slice();
@@ -612,6 +627,7 @@ document.addEventListener("gesturestart", (e) => {
     }
 
     function showDenied(hostName){
+      keepAwakeStop();
       document.body.classList.remove("game-lock");
       hideUI();
       hideFullscreen();
@@ -622,6 +638,7 @@ document.addEventListener("gesturestart", (e) => {
     }
 
     function showHostLeft(){
+      keepAwakeStop();
       document.body.classList.remove("game-lock");
       hideUI();
       hideFullscreen();
@@ -637,7 +654,6 @@ document.addEventListener("gesturestart", (e) => {
 
     function showFullscreen(colorCss, label, extra) {
        tapLocked = false;
-  keepAwakeStart();   // ← PŘIDAT
   document.body.classList.add("game-lock");
   hideWaiting();
   hideUI();
@@ -651,7 +667,6 @@ document.addEventListener("gesturestart", (e) => {
       fs.style.display = "none";
     }
     function showIdle() {
-  keepAwakeStart();   // ← PŘIDAT
   document.body.classList.add("game-lock");
   hideWaiting();
   hideUI();
@@ -663,6 +678,7 @@ document.addEventListener("gesturestart", (e) => {
     }
 
     async function leaveRoom(reason){
+      keepAwakeStop();
       stopHostCountdown();
       try { hostRunning = false; } catch {}
       try { clearTimeout(stopTimer); } catch {}
@@ -821,7 +837,7 @@ document.addEventListener("gesturestart", (e) => {
       if (!isHost) {
         hostAliveRef.on("value", (s) => {
           if (!s.exists()) {
-            showHostLeft(); // ✅ NEleaveRoom(), ať to svítí pořád
+            showHostLeft(); // Nech hráči viditelné oznámení o konci místnosti.
           }
         });
       }
@@ -840,7 +856,7 @@ document.addEventListener("gesturestart", (e) => {
         } catch {}
 
         if (me.denied) {
-          showDenied(hostName); // ✅ ať to svítí pořád
+          showDenied(hostName);
           return;
         }
 
@@ -1381,7 +1397,6 @@ fs.addEventListener("pointerdown", async (e) => {
   if (tapLocked) return;
   tapLocked = true;
 
-  keepAwakeStart();
   e.preventDefault();
 
   hideFullscreen();
@@ -1399,7 +1414,6 @@ fs.addEventListener("pointerup", async (e) => {
   if (tapLocked) return;
   tapLocked = true;
 
-  keepAwakeStart();
   e.preventDefault();
 
   hideFullscreen();
@@ -1416,8 +1430,18 @@ fs.addEventListener("pointerup", async (e) => {
     btnJoin.onclick = async () => {
       const code = (codeInput.value||"").trim();
       if (!/^\d{5}$/.test(code)) { alert("Zadej 5 číslic."); return; }
-      await joinOrCreate(code);
-      joinCard.style.display = "none";
+      btnJoin.disabled = true;
+      keepAwakeActive = true;
+      keepAwakeStart();
+      try {
+        await joinOrCreate(code);
+        if (roomCode === code) joinCard.style.display = "none";
+      } catch {
+        await leaveRoom("Připojení se nezdařilo.");
+        alert("Připojení se nezdařilo. Zkus to znovu.");
+      } finally {
+        btnJoin.disabled = false;
+      }
     };
 
     btnApply.onclick = async () => {
@@ -1495,7 +1519,6 @@ await stateRef.update({
       hostRunning = false;
       clearTimeout(stopTimer);
       if (hostTickTimer) { clearInterval(hostTickTimer); hostTickTimer = null; }
-      keepAwakeStop();
       stopHostCountdown();
       await stateRef.update({ phase:"stopped", hostRunning:false });
     };
